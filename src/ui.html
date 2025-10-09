@@ -449,6 +449,56 @@
   .variable-mapping .select-wrapper {
     flex-basis: 58%;
   }
+
+  .custom-select-container {
+  position: relative;
+  flex-basis: 58%;
+}
+
+.custom-select-input {
+  width: 100%;
+  padding: 0.75rem 2rem 0.75rem 1rem;
+  border: 1px solid var(--figma-color-border);
+  border-radius: var(--radius-m);
+  background-color: transparent;
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.custom-select-input:focus {
+  outline: 1px solid var(--figma-color-border-selected);
+  outline-offset: 2px;
+}
+
+.custom-options-container {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background-color: var(--figma-color-bg-secondary);
+  border: 1px solid var(--figma-color-border);
+  border-radius: var(--radius-m);
+  max-height: 200px;
+  overflow-y: auto;
+  z-index: 10;
+  flex-direction: column;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.custom-option {
+  padding: var(--gap-s) var(--gap-l);
+  cursor: pointer;
+  font-size: var(--font-size-s);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.custom-option:hover {
+  background-color: var(--figma-color-bg-hover);
+}
 </style>
 <div class="container">
   <form>
@@ -835,145 +885,188 @@
   };
 
   function populateVariableMappings(fromVariables, toVariables) {
-    variableMappingsDiv.innerHTML = "";
+  variableMappingsDiv.innerHTML = ""; // Limpa mapeamentos anteriores
 
-    if (fromVariables.length > 0) {
-      variableMappingsContainer.style.display = "block";
+  if (fromVariables.length > 0) {
+    variableMappingsContainer.style.display = "block";
 
-      const table = document.createElement("table");
-      table.style.width = "100%";
-      const thead = document.createElement("thead");
-      thead.innerHTML = `
-        <tr>
-            <th style="text-align: left; padding-bottom: 5px;">Source Variable</th>
-            <th style="text-align: left; padding-bottom: 5px;">Target Variable</th>
-        </tr>
-    `;
-      table.appendChild(thead);
-      const tbody = document.createElement("tbody");
+    fromVariables.forEach((fromVar) => {
+      // Container principal para cada linha de mapeamento
+      const mappingRow = document.createElement("div");
+      mappingRow.className = "variable-mapping";
+      mappingRow.style.marginBottom = "var(--gap-s)";
 
-      fromVariables.forEach((fromVar) => {
-        const tr = document.createElement("tr");
-        tr.style.verticalAlign = "middle";
-        const tdLabel = document.createElement("td");
-        tdLabel.style.paddingRight = "10px";
-        const label = document.createElement("label");
-        label.textContent = fromVar.name;
-        label.title = fromVar.name;
-        tdLabel.appendChild(label);
-        const tdSelect = document.createElement("td");
-        const selectWrapper = document.createElement("div");
-        selectWrapper.className = "select-wrapper";
-        const select = document.createElement("select");
-        select.dataset.fromVariableId = fromVar.id;
-        select.style.width = "100%";
+      // Label da variável de origem
+      const label = document.createElement("label");
+      label.textContent = fromVar.name;
+      label.title = fromVar.name;
+      mappingRow.appendChild(label);
 
-        // Adicionar opção "Ignorar"
-        const ignoreOption = document.createElement("option");
-        ignoreOption.value = "skip";
-        ignoreOption.textContent = "Ignorar";
-        select.appendChild(ignoreOption);
+      // --- Início do Componente de Select com Busca ---
+      const customSelectContainer = document.createElement("div");
+      customSelectContainer.className = "select-wrapper custom-select-container";
+      customSelectContainer.dataset.fromVariableId = fromVar.id; // Armazena o ID de origem aqui
 
-        const compatibleToVariables = toVariables.filter(
-          (toVar) => toVar.resolvedType === fromVar.resolvedType
-        );
+      // Input de busca que também mostra o valor selecionado
+      const searchInput = document.createElement("input");
+      searchInput.type = "text";
+      searchInput.placeholder = "Buscar ou selecionar...";
+      searchInput.className = "custom-select-input"; // Adicionado para estilização
 
-        let matchFound = false;
-        if (compatibleToVariables.length > 0) {
-          compatibleToVariables.forEach((toVar) => {
-            const option = document.createElement("option");
-            option.value = toVar.id;
-            option.textContent = toVar.name;
-            if (toVar.name === fromVar.name) {
-              option.selected = true;
-              matchFound = true;
-            }
-            select.appendChild(option);
-          });
-        }
+      // Input oculto para armazenar o ID da variável de destino
+      const hiddenInput = document.createElement("input");
+      hiddenInput.type = "hidden";
+      hiddenInput.className = "selected-value-input";
 
-        if (!matchFound) {
-          ignoreOption.selected = true;
-          if (compatibleToVariables.length === 0) {
-            const noVarsOption = document.createElement("option");
-            noVarsOption.textContent = "No compatible variables";
-            noVarsOption.disabled = true;
-            select.appendChild(noVarsOption);
+      // Container para as opções filtráveis
+      const optionsContainer = document.createElement("div");
+      optionsContainer.className = "custom-options-container";
+
+      // Adiciona a opção "Ignorar"
+      const ignoreOption = document.createElement("div");
+      ignoreOption.className = "custom-option";
+      ignoreOption.textContent = "Ignorar";
+      ignoreOption.dataset.value = "skip"; // Valor especial para ignorar
+      optionsContainer.appendChild(ignoreOption);
+
+      // Filtra variáveis compatíveis
+      const compatibleToVariables = toVariables.filter(
+        (toVar) => toVar.resolvedType === fromVar.resolvedType
+      );
+
+      let matchFound = false;
+      if (compatibleToVariables.length > 0) {
+        compatibleToVariables.forEach((toVar) => {
+          const optionEl = document.createElement("div");
+          optionEl.className = "custom-option";
+          optionEl.textContent = toVar.name;
+          optionEl.dataset.value = toVar.id;
+          optionsContainer.appendChild(optionEl);
+
+          // Pré-seleciona se os nomes forem iguais
+          if (toVar.name === fromVar.name) {
+            searchInput.value = toVar.name;
+            hiddenInput.value = toVar.id;
+            matchFound = true;
           }
-        }
+        });
+      }
 
-        selectWrapper.appendChild(select);
-        tdSelect.appendChild(selectWrapper);
-        tr.appendChild(tdLabel);
-        tr.appendChild(tdSelect);
-        tbody.appendChild(tr);
+      // Se não encontrou um par, seleciona "Ignorar"
+      if (!matchFound) {
+        searchInput.value = "Ignorar";
+        hiddenInput.value = "skip";
+      }
+
+      // --- Lógica de Eventos do Componente ---
+
+      // Filtra as opções ao digitar no input
+      searchInput.addEventListener("input", () => {
+        const filter = searchInput.value.toLowerCase();
+        optionsContainer.querySelectorAll(".custom-option").forEach((opt) => {
+          const text = opt.textContent.toLowerCase();
+          opt.style.display = text.includes(filter) ? "" : "none";
+        });
       });
 
-      table.appendChild(tbody);
-      variableMappingsDiv.appendChild(table);
-    } else {
-      variableMappingsContainer.style.display = "none";
-    }
-  }
+      // Mostra as opções ao focar
+      searchInput.addEventListener("focus", () => {
+        optionsContainer.style.display = "flex";
+      });
+      
+      // Esconde as opções ao clicar fora
+      document.addEventListener("click", (e) => {
+        if (!customSelectContainer.contains(e.target)) {
+          optionsContainer.style.display = "none";
+        }
+      });
 
-  form.onsubmit = (event) => {
-    console.time("Submitting");
-    event.preventDefault();
-    clearErrors();
 
-    submit.disabled = true;
-    submitText.innerText = "Swapping...";
-    loader.classList.add("show");
+      // Lógica para selecionar uma opção
+      optionsContainer.addEventListener("click", (e) => {
+        if (e.target.classList.contains("custom-option")) {
+          const selectedValue = e.target.dataset.value;
+          const selectedText = e.target.textContent;
 
-    const variableMappings = {};
-    const mappingSelects = variableMappingsDiv.querySelectorAll("select");
-    mappingSelects.forEach((select) => {
-      const fromId = select.dataset.fromVariableId;
-      const toId = select.value;
-      if (fromId && toId) {
-        variableMappings[fromId] = toId;
-      }
+          searchInput.value = selectedText;
+          hiddenInput.value = selectedValue;
+          optionsContainer.style.display = "none"; // Esconde após selecionar
+        }
+      });
+
+      customSelectContainer.appendChild(searchInput);
+      customSelectContainer.appendChild(hiddenInput); // Importante adicionar
+      customSelectContainer.appendChild(optionsContainer);
+      mappingRow.appendChild(customSelectContainer);
+      // --- Fim do Componente de Select com Busca ---
+
+      variableMappingsDiv.appendChild(mappingRow);
     });
+  } else {
+    variableMappingsContainer.style.display = "none";
+  }
+}
 
-    const from = selectFrom.selectedOptions[0];
-    const to = selectTo.selectedOptions[0];
+form.onsubmit = (event) => {
+  console.time("Submitting");
+  event.preventDefault();
+  clearErrors();
 
-    const scope = scopeSelect.querySelector("input:checked").value;
+  submit.disabled = true;
+  submitText.innerText = "Swapping...";
+  loader.classList.add("show");
 
-    parent.postMessage(
-      {
-        pluginMessage: {
-          type: "swap",
-          message: {
-            collections: {
-              from: {
-                lib: from.dataset.lib,
-                name: from.dataset.name,
-                key: from.dataset.key,
-                id: from.dataset.id,
-                local: from.dataset.local === "true",
-              },
-              to: to.dataset.id
-                ? {
-                    lib: to.dataset.lib,
-                    name: to.dataset.name,
-                    key: to.dataset.key,
-                    id: to.dataset.id,
-                    local: to.dataset.local === "true",
-                  }
-                : null,
+  const variableMappings = {};
+  // Linhas alteradas aqui para buscar nosso novo componente
+  const mappingContainers = variableMappingsDiv.querySelectorAll(
+    ".custom-select-container"
+  );
+  mappingContainers.forEach((container) => {
+    const fromId = container.dataset.fromVariableId;
+    const toId = container.querySelector(".selected-value-input").value;
+    if (fromId && toId) {
+      variableMappings[fromId] = toId;
+    }
+  });
+
+  const from = selectFrom.selectedOptions[0];
+  const to = selectTo.selectedOptions[0];
+
+  const scope = scopeSelect.querySelector("input:checked").value;
+
+  parent.postMessage(
+    {
+      pluginMessage: {
+        type: "swap",
+        message: {
+          collections: {
+            from: {
+              lib: from.dataset.lib,
+              name: from.dataset.name,
+              key: from.dataset.key,
+              id: from.dataset.id,
+              local: from.dataset.local === "true",
             },
-            // detachStyles: document.getElementById('detachStyles').checked,
-            scope: scope,
-            variableMappings: variableMappings,
+            to: to.dataset.id
+              ? {
+                  lib: to.dataset.lib,
+                  name: to.dataset.name,
+                  key: to.dataset.key,
+                  id: to.dataset.id,
+                  local: to.dataset.local === "true",
+                }
+              : null,
           },
+          scope: scope,
+          variableMappings: variableMappings,
         },
       },
-      "*"
-    );
+    },
+    "*"
+  );
 
-    console.timeEnd("Submitting");
-  };
+  console.timeEnd("Submitting");
+};
 
   reverse.onclick = (event) => {
     reverseSelects();
