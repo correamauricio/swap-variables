@@ -499,6 +499,24 @@
 .custom-option:hover {
   background-color: var(--figma-color-bg-hover);
 }
+
+textarea {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--figma-color-border);
+  border-radius: var(--radius-m);
+  color: inherit;
+  background: none;
+  font-family: "Fira Code", monospace;
+  font-size: var(--font-size-s);
+  resize: vertical;
+}
+
+textarea:focus {
+  outline: 1px solid var(--figma-color-border-selected);
+  outline-offset: 2px;
+}
+
 </style>
 <div class="container">
   <form>
@@ -518,6 +536,17 @@
         </select>
       </div>
     </div>
+
+    <div class="form-item">
+      <div class="checkbox">
+          <input type="checkbox" id="bulk-fill-checkbox" name="bulk-fill-checkbox" />
+          <label for="bulk-fill-checkbox">Preenchimento em massa por CSV</label>
+      </div>
+  </div>
+  <div class="form-item" id="bulk-fill-container" style="display: none;">
+      <label for="bulk-fill-textarea">Mapeamento (Origem, Destino)</label>
+      <textarea id="bulk-fill-textarea" rows="8" placeholder="Cole os valores separados por vírgula...&#10;Exemplo:&#10;Icon/Positive/On Positive,Extended Colors/On Positive"></textarea>
+  </div>
 
     <div
       class="form-item"
@@ -819,6 +848,10 @@
   );
   const variableMappingsDiv = document.getElementById("variable-mappings");
 
+  const bulkFillCheckbox = document.getElementById("bulk-fill-checkbox");
+  const bulkFillContainer = document.getElementById("bulk-fill-container");
+  const bulkFillTextarea = document.getElementById("bulk-fill-textarea");
+
   const lists = {
     limitation: errorsEl.querySelector("ul.limitation"),
     noVariable: errorsEl.querySelector("ul.no-variable"),
@@ -835,6 +868,71 @@
 
   selectFrom.onchange = handleCollectionChange;
   selectTo.onchange = handleCollectionChange;
+
+  bulkFillCheckbox.addEventListener('change', () => {
+if (bulkFillCheckbox.checked) {
+    bulkFillContainer.style.display = 'block';
+} else {
+    bulkFillContainer.style.display = 'none';
+}
+});
+
+bulkFillTextarea.addEventListener('input', () => {
+applyBulkMapping(bulkFillTextarea.value);
+});
+
+
+// ADICIONADO: Função para aplicar o mapeamento em massa
+function applyBulkMapping(csvData) {
+if (!csvData) return;
+const mapping = new Map();
+const lines = csvData.trim().split('\n');
+
+for (const line of lines) {
+    // Divide apenas na primeira vírgula para lidar com nomes que possam ter vírgulas
+    const parts = line.split(',');
+    if (parts.length >= 2) {
+        const sourceName = parts.shift().trim();
+        const targetName = parts.join(',').trim(); // Remonta caso o nome de destino tenha vírgulas
+        if (sourceName && targetName) {
+            mapping.set(sourceName, targetName);
+        }
+    }
+}
+
+
+
+// Itera pelas linhas de mapeamento visíveis e aplica as alterações
+const mappingRows = variableMappingsDiv.querySelectorAll('.variable-mapping');
+mappingRows.forEach(row => {
+    const sourceLabel = row.querySelector('label');
+    const customSelect = row.querySelector('.custom-select-container');
+    const searchInput = customSelect.querySelector('.custom-select-input');
+    const hiddenInput = customSelect.querySelector('.selected-value-input');
+    const optionsContainer = customSelect.querySelector('.custom-options-container');
+
+    if (sourceLabel && customSelect) {
+        const sourceName = sourceLabel.textContent.trim();
+
+        // Verifica se a variável de origem está no nosso mapa
+        if (mapping.has(sourceName)) {
+            const targetName = mapping.get(sourceName);
+            let optionFound = false;
+
+            // Encontra a opção no dropdown que corresponde ao nome de destino
+            const options = optionsContainer.querySelectorAll('.custom-option');
+            for (const option of options) {
+                if (option.textContent.trim() === targetName) {
+                    searchInput.value = option.textContent;
+                    hiddenInput.value = option.dataset.value;
+                    optionFound = true;
+                    break; // Para a iteração assim que encontrar
+                }
+            }
+        }
+    }
+});
+}
 
   function handleCollectionChange() {
     const selectedFromOption = selectFrom.selectedOptions[0];
